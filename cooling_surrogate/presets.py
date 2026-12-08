@@ -62,7 +62,7 @@ def evaluation_criteria(
     criteria: list[dict[str, Any]] = []
     for metric, key in ERROR_CRITERIA.items():
         stat = summary[metric]
-        upper = stat["high"] if include_error_estimate else float(stat["high"])
+        upper = stat["high"]
         row: dict[str, Any] = {"name": metric}
         if include_error_estimate:
             row["estimate"] = stat["value"]
@@ -74,7 +74,6 @@ def evaluation_criteria(
     for name, failures in physics_failures.items():
         rate = wilson(int(failures), cases)
         upper95 = rate["high"]
-        passed = upper95 <= limit if include_error_estimate else float(upper95) <= limit
         criteria.append(
             {
                 "name": f"physics:{name}",
@@ -82,7 +81,7 @@ def evaluation_criteria(
                 "upper95": upper95,
                 "failures": int(failures),
                 "threshold": limit,
-                "passed": passed,
+                "passed": upper95 <= limit,
             }
         )
     return criteria
