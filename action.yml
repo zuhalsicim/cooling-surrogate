@@ -1,0 +1,101 @@
+name: "Physics Conservation Audit Gate"
+author: "Zuhal Karadavut (ZuhalSicim)"
+description: "Check conservation drift, physical bounds, and symmetry residuals on ML surrogate rollouts in CI before release."
+branding:
+  icon: "shield"
+  color: "purple"
+
+inputs:
+  audit-json:
+    description: "Path to a JSON file containing conserved, bounds, and/or symmetry sections (required when mode is json)."
+    required: false
+    default: ""
+  mode:
+    description: "Audit mode: json (reads audit-json) or demo (runs the built-in quantized thermal rollout)."
+    required: false
+    default: "json"
+  max-conservation-drift:
+    description: "Maximum allowed relative conservation drift across rollout steps."
+    required: false
+    default: "0.01"
+  max-bound-violations:
+    description: "Maximum allowed count of out-of-bounds entries across all bounded fields."
+    required: false
+    default: "0"
+  max-symmetry-error:
+    description: "Maximum allowed relative L2 symmetry or equivariance residual."
+    required: false
+    default: "0.01"
+  fail-on-violation:
+    description: "Exit non-zero when any threshold fails (true or false)."
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: "Gate status: pass or fail."
+    value: ${{ steps.audit.outputs.status }}
+  passed:
+    description: "Boolean string indicating whether all thresholds passed (true or false)."
+    value: ${{ steps.audit.outputs.passed }}
+  max_conservation_drift:
+    description: "Worst relative conservation drift across audited quantities."
+    value: ${{ steps.audit.outputs.max_conservation_drift }}
+  bound_violations:
+    description: "Total count of out-of-bounds entries across bounded fields."
+    value: ${{ steps.audit.outputs.bound_violations }}
+  max_symmetry_error:
+    description: "Worst relative L2 symmetry error across audited pairs."
+    value: ${{ steps.audit.outputs.max_symmetry_error }}
+  summary:
+    description: "Single-line summary of the conservation audit gate outcome."
+    value: ${{ steps.audit.outputs.summary }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: audit
+      name: Run Physics Conservation Audit Gate
+      shell: bash
+      env:
+        CS_ACTION_PATH: ${{ github.action_path }}
+        CS_AUDIT_JSON: ${{ inputs.audit-json }}
+        CS_MODE: ${{ inputs.mode }}
+        CS_MAX_CONSERVATION_DRIFT: ${{ inputs.max-conservation-drift }}
+        CS_MAX_BOUND_VIOLATIONS: ${{ inputs.max-bound-violations }}
+        CS_MAX_SYMMETRY_ERROR: ${{ inputs.max-symmetry-error }}
+        CS_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [[ "$CS_MODE" == "json" ]]; then
+          if [[ -z "$CS_AUDIT_JSON" ]]; then
+            echo "Error: input 'audit-json' is required when mode is 'json'." >&2
+            exit 1
+          fi
+          args+=(--audit-json "$CS_AUDIT_JSON")
+        elif [[ "$CS_MODE" == "demo" ]]; then
+          args+=(--demo)
+        else
+          echo "Error: input 'mode' must be 'json' or 'demo', got '$CS_MODE'." >&2
+          exit 1
+        fi
+
+        args+=(
+          --max-conservation-drift "$CS_MAX_CONSERVATION_DRIFT"
+          --max-bound-violations "$CS_MAX_BOUND_VIOLATIONS"
+          --max-symmetry-error "$CS_MAX_SYMMETRY_ERROR"
+        )
+
+        if [[ "$CS_FAIL_ON_VIOLATION" == "true" ]]; then
+          args+=(--fail-on-violation)
+        elif [[ "$CS_FAIL_ON_VIOLATION" == "false" ]]; then
+          args+=(--warn-only)
+        else
+          echo "Error: input 'fail-on-violation' must be 'true' or 'false', got '$CS_FAIL_ON_VIOLATION'." >&2
+          exit 1
+        fi
+
+        args+=(--github-output --github-step-summary)
+
+        python3 -I "$CS_ACTION_PATH/cooling_surrogate/conservation_gate.py" "${args[@]}"
