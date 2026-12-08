@@ -194,9 +194,10 @@ def audit_conserved(conserved: Mapping[str, Sequence[float]]) -> tuple[Conserved
         worst_step = 0
         for step, val in enumerate(series):
             abs_drift = abs(val - baseline)
-            rel_drift = (
-                0.0 if scale == 0.0 else _safe_ratio(abs((val / scale) - (baseline / scale)), abs(baseline / scale))
-            )
+            if math.isfinite(abs_drift):
+                rel_drift = _safe_ratio(abs_drift, abs(baseline))
+            else:
+                rel_drift = _safe_ratio(abs((val / scale) - (baseline / scale)), abs(baseline / scale))
             if rel_drift > max_rel_drift or (rel_drift == max_rel_drift and abs_drift > max_abs_drift):
                 max_rel_drift = rel_drift
                 max_abs_drift = abs_drift
@@ -271,11 +272,12 @@ def audit_symmetry(symmetry: Sequence[Mapping[str, Any]]) -> tuple[SymmetryRepor
                 f"symmetry[{idx}] ({name!r}) has mismatched lengths: "
                 f"original has {len(original)}, transformed has {len(transformed)}"
             )
-        scale = max(abs(v) for vec in (original, transformed) for v in vec)
-        if scale == 0.0:
-            diff_norm = 0.0
-            relative_l2_error = 0.0
+        orig_norm = math.hypot(*original)
+        diff_norm = math.hypot(*(a - b for a, b in zip(original, transformed, strict=True)))
+        if math.isfinite(orig_norm) and math.isfinite(diff_norm):
+            relative_l2_error = _safe_ratio(diff_norm, orig_norm)
         else:
+            scale = max(abs(v) for vec in (original, transformed) for v in vec)
             orig_norm_s = math.hypot(*(a / scale for a in original))
             diff_norm_s = math.hypot(*((a / scale) - (b / scale) for a, b in zip(original, transformed, strict=True)))
             diff_norm = diff_norm_s * scale

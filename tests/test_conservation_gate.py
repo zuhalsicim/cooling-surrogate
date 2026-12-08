@@ -325,3 +325,22 @@ def test_human_formatter_sanitizes_embedded_newlines(
     assert cg.main(["--audit-json", str(injected), "--warn-only"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert not any(line.lstrip().startswith("::") for line in lines)
+
+
+def test_exact_default_threshold_equality_passes_strict_mode(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exact_file = _write_json(
+        tmp_path / "exact_threshold.json",
+        {
+            "conserved": {"energy": [100, 99]},
+            "symmetry": [{"name": "exact_1pct", "original": [100], "transformed": [99]}],
+        },
+    )
+    rc = cg.main(["--audit-json", str(exact_file), "--fail-on-violation", "--json"])
+    assert rc == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["passed"] is True
+    assert data["max_conservation_drift"] == 0.01
+    assert data["max_symmetry_error"] == 0.01
