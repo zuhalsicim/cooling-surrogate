@@ -281,3 +281,47 @@ def test_isolated_stdlib_only_subprocess_execution(tmp_path: Path) -> None:
     )
     assert proc_pass.returncode == 0, proc_pass.stderr
     assert json.loads(proc_pass.stdout)["passed"] is True
+
+
+def test_large_finite_inputs_scale_safely_and_serialize_json(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    huge_file = _write_json(
+        tmp_path / "huge.json",
+        {
+            "conserved": {"energy": [1.0e308, -1.0e308]},
+            "bounds": [{"name": "field", "values": [-1.0e308], "min": 1.0e308}],
+            "symmetry": [
+                {"name": "large_pair", "original": [1.3e308, 1.3e308], "transformed": [1.3e308, 1.0e308]},
+                {"name": "huge_diff", "original": [1.3e308, -1.3e308], "transformed": [-1.3e308, 1.3e308]},
+            ],
+        },
+    )
+    rc = cg.main(["--audit-json", str(huge_file), "--warn-only", "--json"])
+    assert rc == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["passed"] is False
+    assert math.isclose(data["conserved"][0]["max_rel_drift"], 2.0, rel_tol=1e-9)
+    assert data["conserved"][0]["max_abs_drift"] == "inf"
+    assert data["bounds"][0]["worst_violation"] == "inf"
+    assert math.isclose(data["symmetry"][0]["relative_l2_error"], 0.3 / math.hypot(1.3, 1.3), rel_tol=1e-9)
+    assert math.isclose(data["symmetry"][1]["relative_l2_error"], 2.0, rel_tol=1e-9)
+    assert data["symmetry"][1]["l2_residual"] == "inf"
+
+
+def test_human_formatter_sanitizes_embedded_newlines(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    injected = _write_json(
+        tmp_path / "newline.json",
+        {
+            "conserved": {"energy\n::error::forged": [100.0, 90.0]},
+            "bounds": [{"name": "temp\n::warning::forged", "values": [30.0], "min": 40.0}],
+            "symmetry": [{"name": "sym\r\n::notice::forged", "original": [10.0], "transformed": [9.0]}],
+        },
+    )
+    assert cg.main(["--audit-json", str(injected), "--warn-only"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert not any(line.lstrip().startswith("::") for line in lines)

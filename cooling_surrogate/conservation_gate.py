@@ -113,12 +113,18 @@ def _format_percent(value: float) -> str:
     return f"{value:.4%}"
 
 
-def _json_safe_float(value: float | None) -> float | str | None:
-    if value is None or math.isfinite(value):
-        return value
-    if math.isinf(value):
-        return "inf" if value > 0 else "-inf"
-    return "nan"
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float):
+        if math.isfinite(value):
+            return value
+        if math.isinf(value):
+            return "inf" if value > 0 else "-inf"
+        return "nan"
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 def _sanitize_single_line(text: str) -> str:
@@ -182,14 +188,19 @@ def audit_conserved(conserved: Mapping[str, Sequence[float]]) -> tuple[Conserved
         name = _to_non_empty_name(raw_name, "conserved quantity name")
         series = _to_finite_sequence(raw_series, f"conserved[{name!r}]")
         baseline = series[0]
+        scale = max(abs(v) for v in series)
         max_abs_drift = 0.0
+        max_rel_drift = 0.0
         worst_step = 0
         for step, val in enumerate(series):
-            drift = abs(val - baseline)
-            if drift > max_abs_drift:
-                max_abs_drift = drift
+            abs_drift = abs(val - baseline)
+            rel_drift = (
+                0.0 if scale == 0.0 else _safe_ratio(abs((val / scale) - (baseline / scale)), abs(baseline / scale))
+            )
+            if rel_drift > max_rel_drift or (rel_drift == max_rel_drift and abs_drift > max_abs_drift):
+                max_rel_drift = rel_drift
+                max_abs_drift = abs_drift
                 worst_step = step
-        max_rel_drift = _safe_ratio(max_abs_drift, abs(baseline))
         reports.append(
             ConservedReport(
                 name=name,
@@ -260,9 +271,15 @@ def audit_symmetry(symmetry: Sequence[Mapping[str, Any]]) -> tuple[SymmetryRepor
                 f"symmetry[{idx}] ({name!r}) has mismatched lengths: "
                 f"original has {len(original)}, transformed has {len(transformed)}"
             )
-        orig_norm = math.hypot(*original)
-        diff_norm = math.hypot(*(a - b for a, b in zip(original, transformed, strict=True)))
-        relative_l2_error = _safe_ratio(diff_norm, orig_norm)
+        scale = max(abs(v) for vec in (original, transformed) for v in vec)
+        if scale == 0.0:
+            diff_norm = 0.0
+            relative_l2_error = 0.0
+        else:
+            orig_norm_s = math.hypot(*(a / scale for a in original))
+            diff_norm_s = math.hypot(*((a / scale) - (b / scale) for a, b in zip(original, transformed, strict=True)))
+            diff_norm = diff_norm_s * scale
+            relative_l2_error = _safe_ratio(diff_norm_s, orig_norm_s)
         reports.append(
             SymmetryReport(
                 name=name,
@@ -322,19 +339,23 @@ def evaluate_gate(
 
     violations: list[str] = []
     for item in report.conserved:
-        if item.max_rel_drift > drift_limit:
+        if not (item.max_rel_drift <= drift_limit):
+            safe_name = _sanitize_single_line(item.name)
             violations.append(
-                f"conserved:{item.name} drift {_format_percent(item.max_rel_drift)} > {_format_percent(drift_limit)}"
+                f"conserved:{safe_name} drift {_format_percent(item.max_rel_drift)} > {_format_percent(drift_limit)}"
             )
 
     if report.bound_violations > bound_limit:
-        failing = ", ".join(f"{b.name}={b.violation_count}" for b in report.bounds if b.violation_count > 0)
+        failing = ", ".join(
+            f"{_sanitize_single_line(b.name)}={b.violation_count}" for b in report.bounds if b.violation_count > 0
+        )
         violations.append(f"bounds violations {report.bound_violations} > {bound_limit} ({failing})")
 
     for sym in report.symmetry:
-        if sym.relative_l2_error > symmetry_limit:
+        if not (sym.relative_l2_error <= symmetry_limit):
+            safe_name = _sanitize_single_line(sym.name)
             violations.append(
-                f"symmetry:{sym.name} rel_l2 {_format_percent(sym.relative_l2_error)} > "
+                f"symmetry:{safe_name} rel_l2 {_format_percent(sym.relative_l2_error)} > "
                 f"{_format_percent(symmetry_limit)}"
             )
 
@@ -400,27 +421,13 @@ def load_audit_json(path: Path) -> dict[str, Any]:
 
 def _serialize_report(result: GateResult) -> dict[str, Any]:
     report = result.report
-    conserved_items: list[dict[str, Any]] = []
-    for c_item in report.conserved:
-        c_row = asdict(c_item)
-        c_row["max_rel_drift"] = _json_safe_float(c_item.max_rel_drift)
-        conserved_items.append(c_row)
-
-    bound_items = [asdict(b_item) for b_item in report.bounds]
-
-    symmetry_items: list[dict[str, Any]] = []
-    for s_item in report.symmetry:
-        s_row = asdict(s_item)
-        s_row["relative_l2_error"] = _json_safe_float(s_item.relative_l2_error)
-        symmetry_items.append(s_row)
-
-    return {
+    payload: dict[str, Any] = {
         "status": result.status,
         "passed": result.passed,
-        "max_conservation_drift": _json_safe_float(report.max_conservation_drift),
+        "max_conservation_drift": report.max_conservation_drift,
         "bound_violations": report.bound_violations,
-        "worst_bound_violation": _json_safe_float(report.worst_bound_violation),
-        "max_symmetry_error": _json_safe_float(report.max_symmetry_error),
+        "worst_bound_violation": report.worst_bound_violation,
+        "max_symmetry_error": report.max_symmetry_error,
         "thresholds": {
             "max_conservation_drift": result.max_conservation_drift,
             "max_bound_violations": result.max_bound_violations,
@@ -428,10 +435,12 @@ def _serialize_report(result: GateResult) -> dict[str, Any]:
         },
         "violations": list(result.violations),
         "summary": result.summary_line(),
-        "conserved": conserved_items,
-        "bounds": bound_items,
-        "symmetry": symmetry_items,
+        "conserved": [asdict(c_item) for c_item in report.conserved],
+        "bounds": [asdict(b_item) for b_item in report.bounds],
+        "symmetry": [asdict(s_item) for s_item in report.symmetry],
     }
+    sanitized: dict[str, Any] = _json_safe(payload)
+    return sanitized
 
 
 def _write_github_output(result: GateResult) -> None:
@@ -526,24 +535,24 @@ def _format_human_report(result: GateResult) -> str:
     ]
     for item in r.conserved:
         lines.append(
-            f"  [conserved] {item.name}: steps={item.step_count} baseline={item.baseline:.6g} "
-            f"max_abs={item.max_abs_drift:.6g} max_rel={_format_percent(item.max_rel_drift)} "
-            f"(step {item.worst_step})"
+            f"  [conserved] {_sanitize_single_line(item.name)}: steps={item.step_count} "
+            f"baseline={item.baseline:.6g} max_abs={item.max_abs_drift:.6g} "
+            f"max_rel={_format_percent(item.max_rel_drift)} (step {item.worst_step})"
         )
     for b in r.bounds:
         lo = "-inf" if b.lower is None else f"{b.lower:.6g}"
         hi = "+inf" if b.upper is None else f"{b.upper:.6g}"
         lines.append(
-            f"  [bounds]    {b.name}: violations={b.violation_count}/{b.total_count} "
+            f"  [bounds]    {_sanitize_single_line(b.name)}: violations={b.violation_count}/{b.total_count} "
             f"range=[{lo}, {hi}] worst={b.worst_violation:.6g}"
         )
     for sym in r.symmetry:
         lines.append(
-            f"  [symmetry]  {sym.name}: n={sym.element_count} "
+            f"  [symmetry]  {_sanitize_single_line(sym.name)}: n={sym.element_count} "
             f"l2={sym.l2_residual:.6g} rel_l2={_format_percent(sym.relative_l2_error)}"
         )
     if result.violations:
-        lines.append("  violations: " + "; ".join(result.violations))
+        lines.append("  violations: " + "; ".join(_sanitize_single_line(msg) for msg in result.violations))
     return "\n".join(lines)
 
 
