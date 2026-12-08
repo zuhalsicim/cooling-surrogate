@@ -111,3 +111,134 @@ jobs:
       - name: Container log
         if: always()
         run: docker logs svc || true
+
+  action-dogfood:
+    name: Action Dogfood
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create passing and failing conservation fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat <<'EOF' > "$RUNNER_TEMP/pass.json"
+          {
+            "conserved": {
+              "total_energy": [100.0, 99.95, 99.9]
+            },
+            "bounds": [
+              {"name": "temperature_c", "values": [220.0, 150.0, 40.0], "min": 40.0, "max": 230.0}
+            ],
+            "symmetry": [
+              {"name": "mirror_profile", "original": [100.0, 80.0, 60.0], "transformed": [100.0, 80.0, 60.0]}
+            ]
+          }
+          EOF
+          cat <<'EOF' > "$RUNNER_TEMP/fail.json"
+          {
+            "conserved": {
+              "total_energy": [100.0, 97.5, 95.0]
+            },
+            "bounds": [
+              {"name": "temperature_c", "values": [235.0, 150.0, 38.5], "min": 40.0, "max": 230.0}
+            ],
+            "symmetry": [
+              {"name": "mirror_profile", "original": [100.0, 0.0], "transformed": [95.0, 0.0]}
+            ]
+          }
+          EOF
+
+      - id: pass_case
+        name: Run action on passing fixture
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          audit-json: ${{ runner.temp }}/pass.json
+          max-conservation-drift: "0.01"
+          max-bound-violations: "0"
+          max-symmetry-error: "0.01"
+
+      - name: Verify passing fixture outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.pass_case.outputs.status }}
+          OUT_PASSED: ${{ steps.pass_case.outputs.passed }}
+          OUT_DRIFT: ${{ steps.pass_case.outputs.max_conservation_drift }}
+          OUT_BOUNDS: ${{ steps.pass_case.outputs.bound_violations }}
+          OUT_SYMMETRY: ${{ steps.pass_case.outputs.max_symmetry_error }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "pass"
+          test "$OUT_PASSED" = "true"
+          test "$OUT_DRIFT" = "0.001000"
+          test "$OUT_BOUNDS" = "0"
+          test "$OUT_SYMMETRY" = "0.000000"
+
+      - id: fail_warn_case
+        name: Run action on failing fixture in warn-only mode
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          audit-json: ${{ runner.temp }}/fail.json
+          fail-on-violation: "false"
+
+      - name: Verify failing fixture warn-only outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.fail_warn_case.outputs.status }}
+          OUT_PASSED: ${{ steps.fail_warn_case.outputs.passed }}
+          OUT_DRIFT: ${{ steps.fail_warn_case.outputs.max_conservation_drift }}
+          OUT_BOUNDS: ${{ steps.fail_warn_case.outputs.bound_violations }}
+          OUT_SYMMETRY: ${{ steps.fail_warn_case.outputs.max_symmetry_error }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "fail"
+          test "$OUT_PASSED" = "false"
+          test "$OUT_DRIFT" = "0.050000"
+          test "$OUT_BOUNDS" = "2"
+          test "$OUT_SYMMETRY" = "0.050000"
+
+      - id: demo_case
+        name: Run action in built-in demo mode
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          mode: "demo"
+          fail-on-violation: "false"
+
+      - name: Verify demo mode outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.demo_case.outputs.status }}
+          OUT_PASSED: ${{ steps.demo_case.outputs.passed }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "fail"
+          test "$OUT_PASSED" = "false"
+
+      - id: fail_strict_case
+        name: Run action on failing fixture with fail-on-violation enabled
+        uses: ./ # zizmor: ignore[self-repository]
+        continue-on-error: true
+        with:
+          audit-json: ${{ runner.temp }}/fail.json
+          fail-on-violation: "true"
+
+      - name: Verify strict failure outcome and exit code 1
+        shell: bash
+        env:
+          STRICT_OUTCOME: ${{ steps.fail_strict_case.outcome }}
+          STRICT_STATUS: ${{ steps.fail_strict_case.outputs.status }}
+          STRICT_PASSED: ${{ steps.fail_strict_case.outputs.passed }}
+        run: |
+          set -euo pipefail
+          test "$STRICT_OUTCOME" = "failure"
+          test "$STRICT_STATUS" = "fail"
+          test "$STRICT_PASSED" = "false"
+          set +e
+          python3 -I cooling_surrogate/conservation_gate.py --audit-json "$RUNNER_TEMP/fail.json" --fail-on-violation
+          rc=$?
+          set -e
+          test "$rc" -eq 1

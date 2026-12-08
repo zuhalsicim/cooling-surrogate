@@ -1,6 +1,8 @@
 cff-version: 1.2.0
 message: "If you use cooling-surrogate, please cite it as below."
 type: software
+version: "1.1.0"
+date-released: "2026-12-08"
 title: "cooling-surrogate: physics-gated neural surrogate for a verified finite-volume solver"
 abstract: >-
   End-to-end physics ML platform pairing an analytical-series-verified finite-volume cooling solver

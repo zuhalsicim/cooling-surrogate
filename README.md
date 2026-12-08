@@ -350,6 +350,35 @@ CI (`.github/workflows/ci.yml`) runs lint, the tests and the README check, then 
 tiny config, builds the image from the version it promoted, and sends it one request inside and one outside
 the training box.
 
+## Conservation audit gate (CLI and GitHub Action)
+
+`cooling_surrogate/conservation_gate.py` packages the physical gate pattern as a standalone check using only
+the Python standard library (no NumPy, PyTorch, or SciPy needed at runtime). Given a JSON file of rollout
+quantities, it checks three failure modes:
+
+- `conserved`: relative drift of scalar invariants `[Q_0, Q_1, ..., Q_T]` against `Q_0`.
+- `bounds`: count and worst margin of values falling outside `[min, max]` (either bound may be omitted or `null`).
+- `symmetry`: relative L2 residual between `original` and `transformed` arrays for symmetry or equivariance checks.
+
+Run the built-in quantized thermal rollout demo or audit a JSON file directly:
+
+```sh
+python3 -I cooling_surrogate/conservation_gate.py --demo
+python3 -I cooling_surrogate/conservation_gate.py --audit-json rollout.json --max-conservation-drift 0.01
+```
+
+Or run it in GitHub Actions to block releases that pass RMSE while breaking conservation, bounds, or symmetry:
+
+```yaml
+- uses: zuhalsicim/cooling-surrogate@v1
+  with:
+    audit-json: artifacts/rollout-audit.json
+    max-conservation-drift: "0.01"
+    max-bound-violations: "0"
+    max-symmetry-error: "0.01"
+    fail-on-violation: "true"
+```
+
 ## Reading order
 
 1. `cooling_surrogate/physics.py`: the solver, the enthalpy, the exact series.
