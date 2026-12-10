@@ -3,7 +3,7 @@ name = "cooling-surrogate"
 version = "1.1.0"
 description = "A physics surrogate for part cooling in injection moulding, and the platform around it: versioned data, registry, gate, monitoring, serving."
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 
 [project.scripts]
 physics-conservation-audit = "cooling_surrogate.conservation_gate:main"

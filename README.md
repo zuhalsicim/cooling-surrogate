@@ -397,7 +397,7 @@ Or run it in GitHub Actions to block releases that pass RMSE while breaking cons
 
 The discrete maximum principle for Robin cooling, a supercritical CFL positivity counterexample, and Buckingham Pi dimensional invariance (`Fo`, `Bi`, `Ste`) across all 7 SI base units are machine-checked constructively in [`Finitum/Landauer.lean`](https://github.com/Scientia-finita/proofs/blob/main/Finitum/Landauer.lean) and [`Finitum/Scaling.lean`](https://github.com/Scientia-finita/proofs/blob/main/Finitum/Scaling.lean) (0 `sorry`, 0 `Classical.choice`).
 
-MIT licence.
+Apache-2.0 license. See [LICENSE](LICENSE).
 
 ## Related Verification & Scientific Computing Suites
 
