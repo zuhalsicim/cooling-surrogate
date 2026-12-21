@@ -1,5 +1,20 @@
 # cooling-surrogate
 
+An int8 thermal surrogate passed bulk error thresholds while failing physical bounds or monotonicity checks in 749 of 1,000 test cases; this release gate blocks it automatically while serving the verified float32 surrogate (1,266 times faster than the finite-volume solver on one CPU thread, 0.055 % mean cooling-time error inside its training box).
+
+<p align="center">
+  <a href="https://huggingface.co/spaces/ZuhalSicim/cooling-surrogate">
+    <img src="https://zuhalsicimkaradavut.com/thumbs/cooling-surrogate.webp" alt="Cooling surrogate physics gate and temperature profile preview" />
+  </a>
+</p>
+
+**Live demo:** [Hugging Face Space](https://huggingface.co/spaces/ZuhalSicim/cooling-surrogate) · **Project page & proof:** [zuhalsicimkaradavut.com/projects/cooling-surrogate](https://zuhalsicimkaradavut.com/projects/cooling-surrogate/) · **Generalized PyTorch audit:** [sciml-precision-audit](https://github.com/zuhalsicim/sciml-precision-audit) · **Author:** [Zuhal Karadavut](https://zuhalsicimkaradavut.com)
+
+```bash
+pip install -r requirements-dev.txt
+python -m cooling_surrogate.pipeline --config configs/smoke.json --results smoke-results
+```
+
 <p align="left">
   <a href="https://github.com/marketplace/actions/physics-conservation-audit-gate">
     <img src="https://img.shields.io/badge/GitHub%20Marketplace-Physics%20Conservation%20Audit%20Gate-blue?logo=github" alt="GitHub Marketplace" />
@@ -13,30 +28,11 @@
   <a href="https://huggingface.co/spaces/ZuhalSicim/cooling-surrogate">
     <img src="https://img.shields.io/badge/Hugging_Face-Live_Space-yellow" alt="Live HF Space" />
   </a>
-  <a href="https://colab.research.google.com/github/zuhalsicim/cooling-surrogate/blob/main/notebooks/quickstart.ipynb">
-    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab" />
-  </a>
-  <a href="https://zuhalsicimkaradavut.com/projects/cooling-surrogate/">
-    <img src="https://img.shields.io/badge/Project-Proof_Page-blue" alt="Project Page" />
-  </a>
 </p>
 
-<p align="center">
-  <a href="https://huggingface.co/spaces/ZuhalSicim/cooling-surrogate">
-    <img src="https://zuhalsicimkaradavut.com/thumbs/cooling-surrogate.webp" alt="Cooling surrogate physics gate and temperature profile preview" />
-  </a>
-</p>
+Inside its training box the float32 MLP estimates the cooling time of a moulded part within 0.055 % on average (95 % interval 0.052 to 0.058 %), taking 0.271 ms per request against 0.342 s for the solver. Every figure comes from [`results/`](results/) ([`evaluation.json`](results/evaluation.json), [`speed.json`](results/speed.json), [`gate-v3.json`](results/gate-v3.json)), and CI verifies on every push that the tables below match them.
 
-**Live demo:** [HF Space](https://huggingface.co/spaces/ZuhalSicim/cooling-surrogate) · **Project page & proof:** [zuhalsicimkaradavut.com/projects/cooling-surrogate](https://zuhalsicimkaradavut.com/projects/cooling-surrogate/) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
-
-Can a neural surrogate stand in for a verified physics solver, and will the release gate stop a copy that should not ship?
-Inside its training box the MLP gets the cooling time of a moulded part within 0.055 % on average (95 % interval 0.052 to 0.058 %), and one request takes 0.271 ms against 0.342 s for the solver: 1,266 times faster on one CPU thread.
-Its int8 copy passed both error thresholds and still failed a physics check in 749 of 1,000 test cases, so the gate blocked it and production stayed on the float32 version.
-The numbers are in [`results/`](results/) ([`evaluation.json`](results/evaluation.json), [`speed.json`](results/speed.json), [`gate-v3.json`](results/gate-v3.json)), and CI checks on every push that the tables below match them.
-
-To reproduce: `pip install -r requirements-dev.txt`, then `python -m cooling_surrogate.pipeline --config configs/full.json` and `python scripts/make_tables.py` (CPU only; the whole pipeline took about 4 minutes on one 16-thread AMD CPU). Details under [Run it](#run-it).
-
-**Follow-up work:** Use this solver and surrogate over MCP via [`sim-tools-mcp`](https://github.com/zuhalsicim/sim-tools-mcp) (`pip install sim-tools-mcp`), or run the generalized quantization and physics-invariant audit on your own PyTorch surrogates with [`sciml-precision-audit`](https://github.com/zuhalsicim/sciml-precision-audit) (`pip install sciml-precision-audit`, Zenodo DOI [10.5281/zenodo.24952426](https://doi.org/10.5281/zenodo.24952426)).
+To reproduce the full benchmark: `python -m cooling_surrogate.pipeline --config configs/full.json` and `python scripts/make_tables.py` (CPU only, about 4 minutes on one 16-thread AMD CPU; see [Run it](#run-it) or [Open in Colab](https://colab.research.google.com/github/zuhalsicim/cooling-surrogate/blob/main/notebooks/quickstart.ipynb)). You can also expose this solver and surrogate over MCP via [`sim-tools-mcp`](https://github.com/zuhalsicim/sim-tools-mcp) (`pip install sim-tools-mcp`), or audit your own PyTorch surrogates with [`sciml-precision-audit`](https://github.com/zuhalsicim/sciml-precision-audit) (`pip install sciml-precision-audit`, Zenodo DOI [10.5281/zenodo.24952426](https://doi.org/10.5281/zenodo.24952426)).
 
 <details>
 <summary>Kurz auf Deutsch</summary>
