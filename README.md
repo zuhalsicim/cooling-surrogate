@@ -53,7 +53,7 @@ in `results/`. Läuft komplett auf der CPU in wenigen Minuten.
 
 ---
 
-## Where teams use this
+## What it is for
 
 - **Neural thermal and manufacturing surrogate deployment:** Block quantized or under-trained models that pass aggregate cooling-time and profile RMSE budgets while violating boundary temperatures, monotonic cooling, or enthalpy conservation (`749` of `1,000` `int8` test cases caught automatically).
 - **Solver-backed online inference services:** Serve sub-millisecond surrogate predictions (`0.271 ms` vs `0.342 s`, `1,266x` faster on one CPU thread) inside the verified training box while routing out-of-distribution inputs or physics-violating predictions synchronously to the exact finite-volume solver.
