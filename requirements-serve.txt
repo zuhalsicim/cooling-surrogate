@@ -3,6 +3,6 @@
 numpy==2.5.5
 scipy==1.18.1
 torch==2.16.0+cpu
-fastapi==0.168.0
+fastapi==0.168.3
 pydantic==2.14.4
-uvicorn[standard]==0.57.0
+uvicorn[standard]==0.58.0
