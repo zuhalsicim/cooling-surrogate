@@ -34,6 +34,8 @@ python -m cooling_surrogate.pipeline --config configs/smoke.json --results smoke
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache_2.0-1B6B73.svg" alt="License: Apache-2.0" />
   </a>
+  <a href="https://codecov.io/gh/zuhalsicim/cooling-surrogate"><img src="https://codecov.io/gh/zuhalsicim/cooling-surrogate/graph/badge.svg" alt="Codecov"></a>
+  <a href="https://codespaces.new/zuhalsicim/cooling-surrogate"><img src="https://img.shields.io/badge/Open_in-GitHub_Codespaces-black?logo=github" alt="Open in GitHub Codespaces"></a>
 </p>
 
 Inside its training box the float32 MLP estimates the cooling time of a moulded part within 0.055 % on average (95 % interval 0.052 to 0.058 %), taking 0.271 ms per request against 0.342 s for the solver. Every figure comes from [`results/`](results/) ([`evaluation.json`](results/evaluation.json), [`speed.json`](results/speed.json), [`gate-v3.json`](results/gate-v3.json)), and CI verifies on every push that the tables below match them.
